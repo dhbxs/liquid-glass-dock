@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>液态玻璃 Dock 生成器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', PingFang SC, Hiragino Sans GB, Microsoft YaHei, Helvetica Neue, Helvetica, Arial, sans-serif;
+        }
+
+        .liquid_glass-wrapper {
+            position: relative;
+            display: flex;
+            overflow: hidden;
+            border-radius: var(--border-radius, 26px);
+            transition: all 0.3s ease;
+            height: var(--dock-height);
+        }
+
+        .liquid_glass-outer {
+            backdrop-filter: url(#liquid_glass_filter);
+            position: absolute;
+            inset: 0;
+            z-index: 0;
+            border-radius: var(--border-radius, 26px);
+            mask-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><rect x="0" y="0" width="100%" height="100%" rx="0" ry="0" fill="white"/></svg>'), url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><rect x="5" y="5" width="calc(100% - 10px)" height="calc(100% - 10px)" rx="21" ry="21" fill="white"/></svg>');
+            mask-composite: exclude;
+        }
+
+        .liquid_glass-cover {
+            backdrop-filter: blur(2px);
+            position: absolute;
+            inset: 0;
+            z-index: 2;
+            border-radius: var(--border-radius, 26px);
+            background: rgba(0, 0, 0, 0.12);
+        }
+
+        .liquid_glass-sharp {
+            position: absolute;
+            inset: 0;
+            z-index: 3;
+            box-shadow: inset 1px 1px 0px 0px rgba(255, 255, 255, 0.5), inset -1px -1px 0px 0px rgba(255, 255, 255, 0.6);
+            border-radius: var(--border-radius, 26px);
+        }
+
+        .liquid_glass-reflect {
+            position: absolute;
+            inset: 1px;
+            z-index: 2;
+            box-shadow: inset 2px 2px 6px 2px rgba(255, 255, 255, 0.2), inset -2px -2px 4px -1px rgba(255, 255, 255, 0.2);
+            border-radius: var(--border-radius, 26px);
+        }
+
+        .preview-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            border-radius: 16px;
+        }
+
+        .preview-container img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .dock-container {
+            position: absolute;
+            left: 16px;
+            right: 16px;
+            height: var(--dock-height, 60px);
+            z-index: 10;
+        }
+
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .slider-container input[type="range"] {
+            flex: 1;
+            height: 6px;
+            -webkit-appearance: none;
+            appearance: none;
+            background: #e5e7eb;
+            border-radius: 3px;
+            outline: none;
+        }
+
+        .slider-container input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            background: #3b82f6;
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        .slider-value {
+            min-width: 50px;
+            text-align: right;
+            font-size: 14px;
+            color: #6b7280;
+        }
+
+        .upload-zone {
+            border: 2px dashed #d1d5db;
+            border-radius: 12px;
+            padding: 40px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .upload-zone:hover {
+            border-color: #3b82f6;
+            background: #eff6ff;
+        }
+
+        .upload-zone.dragover {
+            border-color: #3b82f6;
+            background: #dbeafe;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <!-- SVG Filter Definition -->
+    <svg style="position: absolute; width: 0; height: 0; overflow: hidden;">
+        <defs>
+            <filter id="liquid_glass_filter" x="0%" y="0%" width="100%" height="100%" filterUnits="objectBoundingBox">
+                <feDisplacementMap scale="30" in="SourceGraphic" />
+            </filter>
+        </defs>
+    </svg>
+
+    <div class="flex flex-col lg:flex-row min-h-screen">
+        <!-- Left Panel: Controls -->
+        <div class="w-full lg:w-1/3 bg-white border-r border-gray-200 p-6 flex flex-col gap-6">
+            <h1 class="text-2xl font-bold text-gray-800">🫧 液态玻璃 Dock 生成器</h1>
+            
+            <!-- Upload Section -->
+            <div>
+                <h2 class="text-sm font-semibold text-gray-600 mb-3">1. 上传壁纸</h2>
+                <div class="upload-zone" id="uploadZone">
+                    <input type="file" id="fileInput" accept="image/*" style="display: none;">
+                    <div class="text-gray-400">
+                        <svg class="w-12 h-12 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                        </svg>
+                        <p class="mb-1">点击或拖拽上传图片</p>
+                        <p class="text-xs">支持 JPG, PNG, WebP</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Dock Settings -->
+            <div>
+                <h2 class="text-sm font-semibold text-gray-600 mb-4">2. 调整 Dock 样式</h2>
+                
+                <!-- Vertical Position -->
+                <div class="mb-4">
+                    <div class="slider-container">
+                        <label class="text-sm text-gray-600 w-20">垂直位置</label>
+                        <input type="range" id="verticalPos" min="0" max="100" value="90">
+                        <span class="slider-value" id="verticalPosValue">90%</span>
+                    </div>
+                </div>
+
+                <!-- Height -->
+                <div class="mb-4">
+                    <div class="slider-container">
+                        <label class="text-sm text-gray-600 w-20">高度</label>
+                        <input type="range" id="dockHeight" min="40" max="120" value="60">
+                        <span class="slider-value" id="dockHeightValue">60px</span>
+                    </div>
+                </div>
+
+                <!-- Border Radius -->
+                <div class="mb-4">
+                    <div class="slider-container">
+                        <label class="text-sm text-gray-600 w-20">圆角</label>
+                        <input type="range" id="borderRadius" min="10" max="50" value="26">
+                        <span class="slider-value" id="borderRadiusValue">26px</span>
+                    </div>
+                </div>
+
+                <!-- Horizontal Position -->
+                <div class="mb-4">
+                    <div class="slider-container">
+                        <label class="text-sm text-gray-600 w-20">左右边距</label>
+                        <input type="range" id="horizontalMargin" min="0" max="100" value="16">
+                        <span class="slider-value" id="horizontalMarginValue">16px</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Download Button -->
+            <div class="mt-auto">
+                <button id="downloadBtn" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-semibold py-3 px-6 rounded-lg transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed flex items-center justify-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                    </svg>
+                    下载图片
+                </button>
+                <p class="text-xs text-gray-400 text-center mt-2">下载为 PNG 格式</p>
+                <div class="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                    <p class="text-xs text-amber-700">⚠️ 请先在 server 目录运行 <code class="bg-amber-100 px-1 rounded">npm start</code> 启动后端服务</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Panel: Preview -->
+        <div class="w-full lg:w-2/3 bg-gray-100 p-6 flex items-center justify-center">
+            <div class="preview-wrapper relative shadow-2xl rounded-lg overflow-hidden" id="previewWrapper" style="width: 360px; height: 780px; max-width: 100%;">
+                <div class="preview-container" id="previewContainer">
+                    <img id="previewImage" src="https://plus.unsplash.com/premium_photo-1748960861503-99b1f5412a81?w=900&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxmZWF0dXJlZC1waG90b3MtZmVlZHwxfHx8ZW58MHx8fHx8" alt="Preview">
+                    
+                    <!-- Dock -->
+                    <div class="dock-container" id="dockContainer" style="bottom: 16px;">
+                        <div class="liquid_glass-wrapper" id="dockWrapper" style="--border-radius: 26px; flex: 1;">
+                            <div class="liquid_glass-outer"></div>
+                            <div class="liquid_glass-cover"></div>
+                            <div class="liquid_glass-sharp"></div>
+                            <div class="liquid_glass-reflect"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Elements
+        const fileInput = document.getElementById('fileInput');
+        const uploadZone = document.getElementById('uploadZone');
+        const previewImage = document.getElementById('previewImage');
+        const previewContainer = document.getElementById('previewContainer');
+        const dockContainer = document.getElementById('dockContainer');
+        const dockWrapper = document.getElementById('dockWrapper');
+        const downloadBtn = document.getElementById('downloadBtn');
+        
+        // Sliders
+        const verticalPosSlider = document.getElementById('verticalPos');
+        const dockHeightSlider = document.getElementById('dockHeight');
+        const borderRadiusSlider = document.getElementById('borderRadius');
+        const horizontalMarginSlider = document.getElementById('horizontalMargin');
+        
+        // Value displays
+        const verticalPosValue = document.getElementById('verticalPosValue');
+        const dockHeightValue = document.getElementById('dockHeightValue');
+        const borderRadiusValue = document.getElementById('borderRadiusValue');
+        const horizontalMarginValue = document.getElementById('horizontalMarginValue');
+
+        // Upload handling
+        uploadZone.addEventListener('click', () => fileInput.click());
+        
+        uploadZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadZone.classList.add('dragover');
+        });
+        
+        uploadZone.addEventListener('dragleave', () => {
+            uploadZone.classList.remove('dragover');
+        });
+        
+        uploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+            const file = e.dataTransfer.files[0];
+            if (file && file.type.startsWith('image/')) {
+                loadImage(file);
+            }
+        });
+        
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                loadImage(file);
+            }
+        });
+
+        function loadImage(file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                previewImage.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Update functions
+        function updateDock() {
+            // Vertical position (from bottom)
+            const verticalPos = verticalPosSlider.value;
+            dockContainer.style.bottom = `${100 - verticalPos}%`;
+            dockContainer.style.top = 'auto';
+            
+            // Height
+            const height = dockHeightSlider.value;
+            dockContainer.style.height = `${height}px`;
+            dockWrapper.style.setProperty('--dock-height', `${height}px`);
+            
+            // Border radius
+            const radius = borderRadiusSlider.value;
+            dockWrapper.style.setProperty('--border-radius', `${radius}px`);
+            
+            // Horizontal margin
+            const margin = horizontalMarginSlider.value;
+            dockContainer.style.left = `${margin}px`;
+            dockContainer.style.right = `${margin}px`;
+            
+            // Update value displays
+            verticalPosValue.textContent = `${verticalPos}%`;
+            dockHeightValue.textContent = `${height}px`;
+            borderRadiusValue.textContent = `${radius}px`;
+            horizontalMarginValue.textContent = `${margin}px`;
+        }
+
+        // Event listeners for sliders
+        verticalPosSlider.addEventListener('input', updateDock);
+        dockHeightSlider.addEventListener('input', updateDock);
+        borderRadiusSlider.addEventListener('input', updateDock);
+        horizontalMarginSlider.addEventListener('input', updateDock);
+
+        // Download functionality - Call backend API
+        downloadBtn.addEventListener('click', async () => {
+            downloadBtn.disabled = true;
+            downloadBtn.innerHTML = '<span class="text-sm">正在渲染...</span>';
+            
+            try {
+                // Get preview container dimensions
+                const containerRect = previewContainer.getBoundingClientRect();
+                const width = Math.round(containerRect.width);
+                const height = Math.round(containerRect.height);
+                
+                // Get current image as base64
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                const img = previewImage;
+                canvas.width = img.naturalWidth || img.width;
+                canvas.height = img.naturalHeight || img.height;
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                const imageBase64 = canvas.toDataURL('image/png');
+                
+                // Prepare form data
+                const formData = new FormData();
+                formData.append('image', await (await fetch(imageBase64)).blob(), 'wallpaper.png');
+                formData.append('width', width);
+                formData.append('height', height);
+                formData.append('dockHeight', dockHeightSlider.value);
+                formData.append('borderRadius', borderRadiusSlider.value);
+                formData.append('marginX', horizontalMarginSlider.value);
+                formData.append('verticalPos', verticalPosSlider.value);
+                
+                // Call backend API
+                const response = await fetch('http://localhost:3001/api/render', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                if (!response.ok) {
+                    throw new Error('渲染失败');
+                }
+                
+                // Download the result
+                const blob = await response.blob();
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.download = 'liquid-glass-dock-wallpaper.png';
+                link.href = url;
+                link.click();
+                URL.revokeObjectURL(url);
+                
+            } catch (error) {
+                console.error('Download failed:', error);
+                alert('下载失败: ' + error.message);
+            } finally {
+                downloadBtn.disabled = false;
+                downloadBtn.innerHTML = `
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                    </svg>
+                    下载图片
+                `;
+            }
+        });
+
+        // Initialize
+        updateDock();
+    </script>
+</body>
+</html>
